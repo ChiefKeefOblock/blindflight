@@ -30,7 +30,7 @@ Needs Python 3.11 or newer.
     pytest
     python -m blindflight.game
 
-The autopilot starts in control. Press **G** to jam GPS, then **C** to switch off the camera, and watch the drone's belief drift away from where it is. Press **P** to fly it yourself: WASD tilts, the up and down arrows climb and descend, left and right turn.
+The autopilot starts in control. Press **G** to jam GPS, then **C** to switch off the camera, and watch the drone's belief drift away from where it is. Press **P** to fly it yourself: WASD tilts. Move the mouse left or right of centre to turn, and up or down to climb or descend. The arrow keys do the same as the mouse.
 
 ## How it works
 

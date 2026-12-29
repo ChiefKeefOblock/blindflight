@@ -7,7 +7,7 @@ import numpy as np
 import pygame
 import pytest
 
-from blindflight.game import Game, clip_near, manual_command, project
+from blindflight.game import SIZE, Game, clip_near, manual_command, mouse_stick, project
 from blindflight.simulation import SimConfig, Simulation
 
 
@@ -43,6 +43,25 @@ def test_keys_move_the_drone_the_expected_way(key, axis, sign):
         sim.step(manual_command(sim, keys))
     moved = heading.T @ sim.state.position - start
     assert np.argmax(np.abs(moved)) == axis and np.sign(moved[axis]) == sign
+
+
+def test_mouse_stick_is_neutral_at_centre_and_full_at_the_edges():
+    x, y = SIZE[0] // 2, SIZE[1] // 2
+    assert mouse_stick((x, y)) == mouse_stick((x + 15, y - 15)) == (0, 0)
+    assert mouse_stick((0, 0)) == (1, 1)  # left and up
+    assert mouse_stick((SIZE[0], SIZE[1])) == (-1, -1)
+
+
+@pytest.mark.parametrize("side", [1, -1])
+def test_mouse_turns_and_climbs_towards_the_cursor(side):
+    sim = Simulation(SimConfig(wind_speed=0, gust=0), 0)
+    before = sim.state
+    stick = mouse_stick((SIZE[0] // 2 - side * 200, SIZE[1] // 2 - side * 200))
+    for _ in range(125):
+        sim.step(manual_command(sim, defaultdict(bool), stick))
+    nose = before.rotation.T @ sim.state.rotation[:, 0]
+    assert np.sign(nose[1]) == side and abs(nose[1]) > 0.3  # body y is left
+    assert np.sign(sim.state.position[2] - before.position[2]) == side
 
 
 def test_jamming_and_restart():

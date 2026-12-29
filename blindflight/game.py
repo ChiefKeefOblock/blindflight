@@ -20,7 +20,10 @@ SKY, GRID, TEXT = (16, 21, 31), (45, 58, 78), (222, 230, 240)
 NEXT, OTHER = (255, 176, 59), (92, 112, 140)
 TRUTH, ESTIMATE, WARNING = (92, 214, 150), (90, 170, 255), (255, 107, 107)
 
-HELP = "P autopilot   G jam GPS   C camera   R restart   |   WASD tilt   arrows climb / turn"
+MOUSE_RADIUS = 250.0  # px from the window centre to full deflection
+MOUSE_DEAD_ZONE = 0.08  # fraction of full deflection
+
+HELP = "P autopilot   G jam GPS   C camera   R restart   |   WASD tilt   mouse turn / climb"
 
 
 def project(points: np.ndarray, position: np.ndarray, rotation: np.ndarray) -> np.ndarray:
@@ -40,8 +43,19 @@ def clip_near(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray] | N
     return a, b
 
 
-def manual_command(sim: Simulation, keys) -> np.ndarray:
-    """Self-levelling flight: keys set tilt, climb rate and turn rate."""
+def mouse_stick(cursor: tuple[int, int]) -> tuple[float, float]:
+    """Cursor position as (turn left, climb), each from -1 to 1 and zero near the centre."""
+
+    def deflection(pixels: float) -> float:
+        size = min(abs(pixels) / MOUSE_RADIUS, 1.0)
+        # Start from zero at the edge of the dead zone, so there is no jump when leaving it.
+        return float(np.sign(pixels) * max(0.0, size - MOUSE_DEAD_ZONE) / (1 - MOUSE_DEAD_ZONE))
+
+    return deflection(SIZE[0] / 2 - cursor[0]), deflection(SIZE[1] / 2 - cursor[1])
+
+
+def manual_command(sim: Simulation, keys, stick: tuple[float, float] = (0.0, 0.0)) -> np.ndarray:
+    """Self-levelling flight: WASD tilts, the mouse stick or arrow keys turn and climb."""
 
     def axis(positive: int, negative: int) -> float:
         return float(keys[positive]) - float(keys[negative])
@@ -52,10 +66,11 @@ def manual_command(sim: Simulation, keys) -> np.ndarray:
     c, s = np.cos(yaw), np.sin(yaw)
     direction = np.array([c * lean[0] - s * lean[1], s * lean[0] + c * lean[1], 1.0])
     # True climb rate stands in for a barometer, which this simulator does not model.
-    climb_error = 3.0 * axis(pygame.K_UP, pygame.K_DOWN) - sim.state.velocity[2]
+    climb = np.clip(axis(pygame.K_UP, pygame.K_DOWN) + stick[1], -1, 1)
+    climb_error = 3.0 * climb - sim.state.velocity[2]
     lift = sim.quad.params.mass * (9.81 + 4.0 * climb_error)
     thrust = np.clip(lift / max(R[2, 2], 0.5), 0.0, 4 * sim.quad.params.max_motor_thrust)
-    turn = 2.0 * axis(pygame.K_LEFT, pygame.K_RIGHT)
+    turn = 2.0 * np.clip(axis(pygame.K_LEFT, pygame.K_RIGHT) + stick[0], -1, 1)
     return sim.controller.hold_attitude(
         attitude_from_thrust(direction, yaw), thrust, R, sim.state.body_rates, turn
     )
@@ -74,6 +89,17 @@ class Game:
     def restart(self) -> None:
         self.sim = Simulation(SimConfig(time_limit=np.inf), self.seed)
         self.trail: list[tuple[np.ndarray, np.ndarray]] = []
+        self._center_mouse()
+
+    def _center_mouse(self) -> None:
+        """Start manual flight with the stick neutral, wherever the cursor was."""
+        if not self.autopilot:
+            pygame.mouse.set_pos(SIZE[0] // 2, SIZE[1] // 2)
+
+    @property
+    def stick(self) -> tuple[float, float]:
+        # Let go of the stick when the cursor leaves the window.
+        return mouse_stick(pygame.mouse.get_pos()) if pygame.mouse.get_focused() else (0.0, 0.0)
 
     @property
     def over(self) -> bool:
@@ -88,6 +114,7 @@ class Game:
             if self.autopilot:  # aim for the gate the pilot was on
                 self.sim.gates_believed = self.sim.gates_passed
                 self.sim.missed = False
+            self._center_mouse()
         elif key == pygame.K_g:
             self.sim.gps_on = not self.sim.gps_on
         elif key == pygame.K_c:
@@ -96,12 +123,11 @@ class Game:
             self.restart()
 
     def advance(self, seconds: float) -> None:
+        keys, stick = pygame.key.get_pressed(), self.stick
         for _ in range(round(seconds / self.sim.config.dt)):
             if self.over:
                 return
-            self.sim.step(
-                None if self.autopilot else manual_command(self.sim, pygame.key.get_pressed())
-            )
+            self.sim.step(None if self.autopilot else manual_command(self.sim, keys, stick))
             if self.sim.ticks % 25 == 0:
                 self.trail.append((self.sim.state.position, self.sim.estimator.position.copy()))
                 self.trail = self.trail[-300:]
@@ -117,8 +143,19 @@ class Game:
             corners = gate.corners
             for j in range(4):
                 self._line3d(corners[j], corners[(j + 1) % 4], color, width)
+        if not self.autopilot:
+            self._draw_stick()
         self._draw_map(current)
         self._draw_text()
+
+    def _draw_stick(self) -> None:
+        """Dead zone at the centre, with a line out to the current deflection."""
+        x, y = SIZE[0] // 2, SIZE[1] // 2
+        turn, climb = self.stick
+        end = (x - turn * MOUSE_RADIUS, y - climb * MOUSE_RADIUS)
+        pygame.draw.circle(self.screen, OTHER, (x, y), round(MOUSE_RADIUS * MOUSE_DEAD_ZONE), 1)
+        pygame.draw.line(self.screen, TEXT, (x, y), end)
+        pygame.draw.circle(self.screen, TEXT, end, 4)
 
     def _line3d(self, a, b, color, width) -> None:
         state = self.sim.state
