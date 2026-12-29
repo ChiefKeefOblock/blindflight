@@ -191,8 +191,16 @@ class Game:
         pygame.draw.circle(self.screen, TRUTH, to_map(self.sim.state.position), 5)
         pygame.draw.circle(self.screen, ESTIMATE, to_map(self.sim.estimator.position), 5, 2)
         self.screen.set_clip(None)
-        self._text("actual", (panel.left, panel.bottom + 6), TRUTH)
-        self._text("where it thinks it is", (panel.left, panel.bottom + 28), ESTIMATE)
+        self._text("Metres east, north", (panel.left, panel.bottom + 8), TEXT)
+        rows = (
+            ("Actual", self.sim.state.position, TRUTH, 0),
+            ("Believed", self.sim.estimator.position, ESTIMATE, 2),
+        )
+        for i, (label, position, color, outline) in enumerate(rows):
+            y = panel.bottom + 32 + 24 * i
+            pygame.draw.circle(self.screen, color, (panel.left + 6, y + 9), 5, outline)
+            text = f"{label:<8} {position[0]:5.1f}, {position[1]:5.1f}"
+            self._text(text, (panel.left + 20, y), color)
 
     def _draw_text(self) -> None:
         s = self.sim
