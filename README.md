@@ -4,6 +4,8 @@ A quadrotor simulator that asks one question: can a drone finish a race course a
 
 The drone flies two laps of eight gates in gusting wind. Four seconds in, GPS disappears. From then on it has an accelerometer, an attitude reference, and a camera that can spot nearby gates.
 
+![The drone approaching a gate with GPS jammed](docs/game.png)
+
 ## Result
 
 30 randomised flights per scenario. Wind, gusts and sensor errors differ on every flight.
@@ -26,6 +28,9 @@ Needs Python 3.11 or newer.
     .venv\Scripts\activate          # Windows; use `source .venv/bin/activate` elsewhere
     pip install -e ".[dev]"
     pytest
+    python -m blindflight.game
+
+The autopilot starts in control. Press **G** to jam GPS, then **C** to switch off the camera, and watch the drone's belief drift away from where it is. Press **P** to fly it yourself: WASD tilts, the up and down arrows climb and descend, left and right turn.
 
 ## How it works
 
@@ -37,6 +42,7 @@ Needs Python 3.11 or newer.
 | `estimator.py` | 9-state Kalman filter for position, velocity and accelerometer bias |
 | `simulation.py` | The main loop, autopilot and scoring |
 | `benchmark.py` | Randomised flights in parallel |
+| `game.py` | Pygame front end |
 
 The autopilot only ever sees the estimate. Scoring uses the true position, so a drone that is confidently wrong fails.
 
