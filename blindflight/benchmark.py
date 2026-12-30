@@ -14,6 +14,7 @@ from .simulation import SimConfig, Simulation
 
 SCENARIOS = {
     "GPS only": SimConfig(use_camera=False),
+    "GPS and camera": SimConfig(),
     "GPS lost, no camera": SimConfig(use_camera=False, gps_lost_at=4.0),
     "GPS lost, camera": SimConfig(gps_lost_at=4.0),
 }
