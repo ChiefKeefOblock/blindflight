@@ -16,7 +16,7 @@ class Estimator:
     def __init__(self, position: np.ndarray, velocity: np.ndarray, sensors: SensorParams):
         self.sensors = sensors
         self.x = np.concatenate([position, velocity, np.zeros(3)])
-        self.P = np.diag([0.1**2] * 3 + [0.1**2] * 3 + [sensors.accel_bias**2] * 3)
+        self.P = np.diag([sensors.start_error**2] * 6 + [sensors.accel_bias**2] * 3)
         self.rejected = 0
 
     @property

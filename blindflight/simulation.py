@@ -44,8 +44,13 @@ class Simulation:
             quaternion=quaternion_from_yaw(first.yaw),
             motor_thrust=hover,
         )
-        self.estimator = Estimator(self.state.position, self.state.velocity, config.sensors)
-        self.attitude = self.state.rotation
+        self.estimator = Estimator(
+            self.sensors.start(self.state.position),
+            self.sensors.start(self.state.velocity),
+            config.sensors,
+        )
+        self.attitude = self.sensors.attitude(self.state.rotation, 0.0)
+        self.body_rates = self.sensors.gyro(self.state.body_rates)
         direction = self.rng.uniform(0, 2 * np.pi)
         self._steady_wind = config.wind_speed * np.array([np.cos(direction), np.sin(direction), 0])
         self._gust = np.zeros(3)
@@ -114,7 +119,7 @@ class Simulation:
         near = to_gate @ to_gate < 2.5**2
         yaw = gate.yaw if near else np.arctan2(to_gate[1], to_gate[0])
         return self.controller.fly_to(
-            target, yaw, position, self.estimator.velocity, self.attitude, self.state.body_rates
+            target, yaw, position, self.estimator.velocity, self.attitude, self.body_rates
         )
 
     def _wind(self) -> np.ndarray:
@@ -128,6 +133,7 @@ class Simulation:
         dt = self.config.dt
         s = self.config.sensors
         self.attitude = self.sensors.attitude(self.state.rotation, dt)
+        self.body_rates = self.sensors.gyro(self.state.body_rates)
         force = self.quad.specific_force(self.state, wind)
         self.estimator.predict(self.sensors.accelerometer(force), self.attitude, dt)
         if self.gps_on and self.ticks % round(s.gps_period / dt) == 0:

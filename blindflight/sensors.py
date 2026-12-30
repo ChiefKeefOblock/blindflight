@@ -13,6 +13,9 @@ class SensorParams:
     accel_bias: float = 0.15  # m/s^2, constant for a flight
     attitude_error: float = 0.01  # rad, slowly wandering
     attitude_error_time: float = 5.0  # s, how slowly
+    gyro_noise: float = 0.02  # rad/s per sample
+    gyro_bias: float = 0.01  # rad/s, constant for a flight
+    start_error: float = 0.1  # m and m/s, error in the position and velocity given at launch
     gps_noise: float = 0.5  # m
     gps_period: float = 0.2  # s
     camera_period: float = 0.1  # s
@@ -32,10 +35,14 @@ class Sensors:
         self.params = params
         self.rng = rng
         self.bias = rng.normal(0, params.accel_bias, 3)
+        self.gyro_bias = rng.normal(0, params.gyro_bias, 3)
         self._tilt = rng.normal(0, params.attitude_error, 3)
 
     def accelerometer(self, specific_force: np.ndarray) -> np.ndarray:
         return specific_force + self.bias + self.rng.normal(0, self.params.accel_noise, 3)
+
+    def gyro(self, body_rates: np.ndarray) -> np.ndarray:
+        return body_rates + self.gyro_bias + self.rng.normal(0, self.params.gyro_noise, 3)
 
     def attitude(self, rotation: np.ndarray, dt: float) -> np.ndarray:
         """Attitude as an onboard AHRS would report it: right to within about half a degree."""
@@ -49,6 +56,10 @@ class Sensors:
         small = np.eye(3) + np.sinc(angle / np.pi) * k
         small += 0.5 * np.sinc(angle / (2 * np.pi)) ** 2 * k @ k
         return small @ rotation
+
+    def start(self, value: np.ndarray) -> np.ndarray:
+        """Position or velocity as it was known at launch."""
+        return value + self.rng.normal(0, self.params.start_error, 3)
 
     def gps(self, position: np.ndarray) -> np.ndarray:
         return position + self.rng.normal(0, self.params.gps_noise, 3)
